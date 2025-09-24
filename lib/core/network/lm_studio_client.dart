@@ -15,6 +15,7 @@ class LMStudioClient {
   final String _baseUrl;
   bool _isInitialized = false;
   final NetworkDetector _networkDetector = NetworkDetector();
+  CancelToken? _currentCancelToken;
 
   LMStudioClient._(this._baseUrl);
 
@@ -183,10 +184,13 @@ class LMStudioClient {
     };
 
     try {
+      // Prepare a cancel token so the request can be aborted
+      _currentCancelToken = CancelToken();
       final response = await _dio.post<ResponseBody>(
         '/chat/completions',
         data: requestData,
         options: Options(responseType: ResponseType.stream),
+        cancelToken: _currentCancelToken,
       );
 
       final byteStream = response.data!.stream;
@@ -208,9 +212,16 @@ class LMStudioClient {
         }
       }
     } on DioException catch (e) {
-      yield '❌ Error: ${_handleDioException(e)}';
+      if (CancelToken.isCancel(e)) {
+        // Swallow cancellation errors to allow graceful stop
+      } else {
+        yield '❌ Error: ${_handleDioException(e)}';
+      }
     } catch (e) {
       yield '❌ Error: $e';
+    }
+    finally {
+      _currentCancelToken = null;
     }
   }
 
@@ -245,5 +256,12 @@ class LMStudioClient {
 
   void dispose() {
     _dio.close();
+  }
+
+  /// Cancels the current streaming/completion request if any.
+  void cancelCurrentRequest() {
+    try {
+      _currentCancelToken?.cancel('Cancelled by user');
+    } catch (_) {}
   }
 }

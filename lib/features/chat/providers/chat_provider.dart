@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'dart:async';
 import '../../../core/network/lm_studio_client.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/result.dart';
@@ -12,6 +13,7 @@ class ChatProvider extends ChangeNotifier {
   String? _error;
   String? _selectedModel = MyDeviceConfig.DEFAULT_MODEL;
   List<String> _availableModels = [];
+  StreamSubscription<String>? _activeStream;
 
   // Getters used by UI
   List<ChatMessage> get messages => List.unmodifiable(_messages);
@@ -59,30 +61,8 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> sendMessage(String content) async {
-    if (_client == null || !_isConnected || _selectedModel == null) return;
-
-    final userMessage = ChatMessage.user(content);
-    _messages.add(userMessage);
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
-    final result = await _client!.sendChatCompletion(
-      model: _selectedModel!,
-      messages: _messages,
-      temperature: 0.7,
-      maxTokens: 1000,
-    );
-
-    result.fold((response) {
-      _messages.add(ChatMessage.assistant(response.content));
-      _isLoading = false;
-    }, (err) {
-      _error = err.toString();
-      _isLoading = false;
-      _messages.removeLast();
-    });
-    notifyListeners();
+    // Switch to streaming by default
+    await streamMessage(content);
   }
 
   Future<void> streamMessage(String content) async {
@@ -98,17 +78,32 @@ class ChatProvider extends ChangeNotifier {
     final assistantMessage = ChatMessage.assistant('');
     _messages.add(assistantMessage);
 
-    await for (final chunk in _client!.streamChatCompletion(
-      model: _selectedModel!,
-      messages: _messages.sublist(0, _messages.length - 1),
-      temperature: 0.7,
-      maxTokens: 1000,
-    )) {
+    _activeStream = _client!
+        .streamChatCompletion(
+          model: _selectedModel!,
+          messages: _messages.sublist(0, _messages.length - 1),
+          temperature: 0.7,
+          maxTokens: 1000,
+        )
+        .listen((chunk) {
       assistantResponse += chunk;
       _messages[_messages.length - 1] = ChatMessage.assistant(assistantResponse);
       notifyListeners();
-    }
+    }, onError: (err) {
+      _error = err.toString();
+      _isLoading = false;
+      notifyListeners();
+    }, onDone: () {
+      _isLoading = false;
+      notifyListeners();
+      _activeStream = null;
+    }, cancelOnError: true);
+  }
 
+  void cancelStreaming() {
+    _client?.cancelCurrentRequest();
+    _activeStream?.cancel();
+    _activeStream = null;
     _isLoading = false;
     notifyListeners();
   }
@@ -134,6 +129,7 @@ class ChatProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _activeStream?.cancel();
     _client?.dispose();
     super.dispose();
   }

@@ -102,6 +102,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   provider.sendMessage(text);
                   _scrollToBottom();
                 },
+                onCancel: provider.isLoading ? provider.cancelStreaming : null,
                 isEnabled: provider.isConnected && !provider.isLoading,
               ),
             ],
