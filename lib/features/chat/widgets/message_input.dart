@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 class MessageInput extends StatefulWidget {
   final Function(String) onSend;
   final bool isEnabled;
+  final VoidCallback? onCancel;
   
   const MessageInput({
     super.key,
     required this.onSend,
     required this.isEnabled,
+    this.onCancel,
   });
   
   @override
@@ -93,14 +95,26 @@ class _MessageInputState extends State<MessageInput> {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: _canSend && widget.isEnabled ? _handleSend : null,
-                icon: const Icon(Icons.send),
-                style: IconButton.styleFrom(
-                  shape: const CircleBorder(),
-                  padding: const EdgeInsets.all(12),
+              if (widget.onCancel == null)
+                IconButton.filled(
+                  onPressed: _canSend && widget.isEnabled ? _handleSend : null,
+                  icon: const Icon(Icons.send),
+                  style: IconButton.styleFrom(
+                    shape: const CircleBorder(),
+                    padding: const EdgeInsets.all(12),
+                  ),
+                )
+              else
+                IconButton.filled(
+                  onPressed: widget.onCancel,
+                  icon: const Icon(Icons.stop),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                    shape: const CircleBorder(),
+                    padding: const EdgeInsets.all(12),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
